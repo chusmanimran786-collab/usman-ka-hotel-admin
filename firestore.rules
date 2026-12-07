@@ -1,0 +1,91 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ------------------------------------------------------------------
+    // ONE rules file for BOTH apps (Customer + Admin share one database).
+    // Publish this single file in Firebase console -> Firestore -> Rules.
+    // ------------------------------------------------------------------
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // An admin = signed in AND has a document at /admins/{their uid}
+    // (created by you in the Firebase console) that is not marked inactive.
+    function isAdmin() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.get('active', true) == true;
+    }
+
+    // --- Customer app: create a new Pending order -----------------------
+    function isValidOrder(orderId) {
+      let d = request.resource.data;
+      let keys = ['orderId', 'customerName', 'phone', 'orderType', 'address',
+                  'notes', 'items', 'itemCount', 'subtotal', 'total',
+                  'status', 'createdAt', 'updatedAt'];
+      return d.keys().hasOnly(keys)
+        && d.keys().hasAll(keys)
+        && d.orderId == orderId
+        && d.status == 'Pending'
+        && d.customerName is string && d.customerName.size() >= 2 && d.customerName.size() <= 80
+        && d.phone is string && d.phone.size() >= 10 && d.phone.size() <= 15
+        && d.orderType in ['Pickup', 'Delivery']
+        && d.address is string && d.address.size() <= 300
+        && (d.orderType == 'Pickup' || d.address.size() >= 5)
+        && d.notes is string && d.notes.size() <= 500
+        && d.items is list && d.items.size() > 0 && d.items.size() <= 50
+        && d.itemCount is int && d.itemCount > 0 && d.itemCount <= 500
+        && d.total is int && d.total > 0
+        && d.subtotal == d.total
+        && d.createdAt == request.time
+        && d.updatedAt == request.time;
+    }
+
+    // --- Admin app: allowed status steps --------------------------------
+    function validTransition(prev, nxt) {
+      return (prev == 'Pending'   && nxt in ['Accepted', 'Rejected'])
+          || (prev == 'Accepted'  && nxt in ['Preparing', 'Rejected'])
+          || (prev == 'Preparing' && nxt == 'Ready')
+          || (prev == 'Ready'     && nxt == 'Delivered');
+    }
+
+    match /orders/{orderId} {
+      allow create: if isValidOrder(orderId);
+      allow get, list: if isAdmin();
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && validTransition(resource.data.status, request.resource.data.status)
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;   // order history is never deleted
+    }
+
+    // Menu and categories: everyone can read (customer app), only admins write.
+    match /menu_items/{itemId} {
+      allow read: if true;
+      allow create, update, delete: if isAdmin();
+    }
+    match /categories/{categoryId} {
+      allow read: if true;
+      allow create, update, delete: if isAdmin();
+    }
+
+    // Admin accounts: a signed-in user may read ONLY their own record.
+    // Nobody can write from an app; you add admins in the console.
+    match /admins/{uid} {
+      allow get: if isSignedIn() && request.auth.uid == uid;
+      allow list, write: if false;
+    }
+
+    // Phone tokens for push notifications.
+    match /admin_devices/{token} {
+      allow create, update: if isAdmin() && request.resource.data.uid == request.auth.uid;
+      allow get, list, delete: if isAdmin();
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
