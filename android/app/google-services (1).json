@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "912112582442",
+    "project_id": "usman-ka-hotel-98ccd",
+    "storage_bucket": "usman-ka-hotel-98ccd.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:912112582442:android:38ebfdde380e148aa42853",
+        "android_client_info": {
+          "package_name": "com.usmankahotel.admin"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCnayXEl5O79NE5Pq8RVK5zxZbNnezD6IQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
